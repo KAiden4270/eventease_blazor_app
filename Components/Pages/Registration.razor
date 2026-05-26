@@ -1,0 +1,290 @@
+@page "/registration"
+@rendermode InteractiveServer
+@using EventEase.Models
+@using EventEase.Services
+@using EventEase.Components.Shared
+@using System.ComponentModel.DataAnnotations
+@inject EventService EventSvc
+@inject RegistrationService RegSvc
+@inject StateContainer State
+@inject NavigationManager Nav
+
+<PageTitle>Register — EventEase</PageTitle>
+
+<div class="page-header">
+    <h1 class="page-title">Event Registration</h1>
+    <p class="page-subtitle">Secure your spot at an upcoming event</p>
+</div>
+
+<div class="registration-layout">
+    <div class="registration-form-wrapper">
+        @if (_isSubmitting)
+        {
+            <LoadingSpinner Message="Processing registration..." />
+        }
+        else if (_registrationSuccess)
+        {
+            <div class="success-card">
+                <div class="success-card__icon">🎉</div>
+                <h2 class="success-card__title">You're In!</h2>
+                <p class="success-card__message">@_successMessage</p>
+                @if (_confirmedRegistration != null)
+                {
+                    <div class="confirmation-details">
+                        <div class="confirmation-row">
+                            <span class="conf-label">Confirmation Code</span>
+                            <span class="conf-value conf-code">@_confirmedRegistration.ConfirmationCode</span>
+                        </div>
+                        <div class="confirmation-row">
+                            <span class="conf-label">Name</span>
+                            <span class="conf-value">@_confirmedRegistration.FullName</span>
+                        </div>
+                        <div class="confirmation-row">
+                            <span class="conf-label">Email</span>
+                            <span class="conf-value">@_confirmedRegistration.Email</span>
+                        </div>
+                        <div class="confirmation-row">
+                            <span class="conf-label">Event</span>
+                            <span class="conf-value">@_selectedEventTitle</span>
+                        </div>
+                        <div class="confirmation-row">
+                            <span class="conf-label">Registered At</span>
+                            <span class="conf-value">@_confirmedRegistration.RegisteredAt.ToString("MMM dd, yyyy h:mm tt")</span>
+                        </div>
+                    </div>
+                }
+                <div class="success-actions">
+                    <button class="btn btn-primary" @onclick='() => Nav.NavigateTo("/events")'>
+                        Browse More Events
+                    </button>
+                    <button class="btn btn-outline-primary" @onclick='() => Nav.NavigateTo("/attendance")'>
+                        View Attendance
+                    </button>
+                    <button class="btn btn-link" @onclick="ResetForm">
+                        Register for Another Event
+                    </button>
+                </div>
+            </div>
+        }
+        else
+        {
+            <EditForm Model="_model" OnValidSubmit="HandleSubmit" FormName="registration-form" class="registration-form">
+                <DataAnnotationsValidator />
+
+                @if (!string.IsNullOrEmpty(_errorMessage))
+                {
+                    <div class="alert alert-danger alert-dismissible" role="alert">
+                        <span>⚠️ @_errorMessage</span>
+                        <button type="button" class="btn-close" @onclick="() => _errorMessage = string.Empty"></button>
+                    </div>
+                }
+
+                <div class="form-section">
+                    <h3 class="form-section-title">Personal Information</h3>
+
+                    <div class="form-group mb-3">
+                        <label for="fullname" class="form-label">Full Name <span class="required">*</span></label>
+                        <InputText id="fullname" class="@("form-control " + GetFieldCssClass(() => _model.FullName))"
+                                   @bind-Value="_model.FullName" placeholder="Enter your full name" />
+                        <ValidationMessage For="() => _model.FullName" class="form-validation-error" />
+                    </div>
+
+                    <div class="form-group mb-3">
+                        <label for="email" class="form-label">Email Address <span class="required">*</span></label>
+                        <InputText id="email" type="email" class="form-control"
+                                   @bind-Value="_model.Email" placeholder="your@email.com" />
+                        <ValidationMessage For="() => _model.Email" class="form-validation-error" />
+                    </div>
+
+                    <div class="form-group mb-3">
+                        <label for="phone" class="form-label">Phone Number <span class="required">*</span></label>
+                        <InputText id="phone" type="tel" class="form-control"
+                                   @bind-Value="_model.Phone" placeholder="+1 (555) 000-0000" />
+                        <ValidationMessage For="() => _model.Phone" class="form-validation-error" />
+                    </div>
+                </div>
+
+                <div class="form-section">
+                    <h3 class="form-section-title">Event Selection</h3>
+
+                    <div class="form-group mb-3">
+                        <label for="event-select" class="form-label">Select Event <span class="required">*</span></label>
+                        <InputSelect id="event-select" class="form-select" @bind-Value="_model.SelectedEventId" @bind-Value:after="OnEventSelected">
+                            <option value="0">— Choose an event —</option>
+                            @foreach (var ev in _availableEvents)
+                            {
+                                <option value="@ev.Id" disabled="@ev.IsFull">
+                                    @ev.Title — @ev.Date.ToString("MMM dd") @(ev.IsFull ? "(SOLD OUT)" : $"({ev.AvailableSpots} spots left)")
+                                </option>
+                            }
+                        </InputSelect>
+                        <ValidationMessage For="() => _model.SelectedEventId" class="form-validation-error" />
+                    </div>
+
+                    @if (_selectedEvent != null)
+                    {
+                        <div class="selected-event-preview">
+                            <div class="selected-event-preview__header">
+                                <span class="selected-event-preview__category">@_selectedEvent.Category</span>
+                                <span class="selected-event-preview__date">@_selectedEvent.Date.ToString("MMMM dd, yyyy")</span>
+                            </div>
+                            <h4 class="selected-event-preview__title">@_selectedEvent.Title</h4>
+                            <p class="selected-event-preview__location">📍 @_selectedEvent.Location</p>
+                            <div class="selected-event-preview__footer">
+                                <span>@_selectedEvent.AvailableSpots spots remaining</span>
+                                <span class="selected-event-preview__price">
+                                    @(_selectedEvent.TicketPrice == 0 ? "Free" : $"${_selectedEvent.TicketPrice:F2}")
+                                </span>
+                            </div>
+                        </div>
+                    }
+                </div>
+
+                <div class="form-terms">
+                    <label class="form-check-label">
+                        <input type="checkbox" @bind="_agreedToTerms" class="form-check-input me-2" />
+                        I agree to the <a href="#" class="terms-link">Terms of Service</a> and
+                        <a href="#" class="terms-link">Privacy Policy</a>
+                    </label>
+                    @if (_showTermsError)
+                    {
+                        <p class="form-validation-error">You must agree to the terms to register.</p>
+                    }
+                </div>
+
+                <div class="form-actions">
+                    <ValidationSummary class="validation-summary" />
+                    <button type="submit" class="btn btn-primary btn-register-submit" disabled="@_isSubmitting">
+                        @if (_isSubmitting)
+                        {
+                            <span class="spinner-border spinner-border-sm me-2"></span>
+                            <span>Processing...</span>
+                        }
+                        else
+                        {
+                            <span>Complete Registration</span>
+                        }
+                    </button>
+                    <button type="button" class="btn btn-outline-secondary" @onclick="ResetForm">
+                        Clear Form
+                    </button>
+                </div>
+            </EditForm>
+        }
+    </div>
+
+    <aside class="registration-sidebar">
+        <div class="sidebar-card">
+            <h3>Why Register?</h3>
+            <ul class="benefits-list">
+                <li>✅ Secure your spot instantly</li>
+                <li>✅ Get confirmation email</li>
+                <li>✅ Easy check-in with your code</li>
+                <li>✅ Network with attendees</li>
+                <li>✅ Access event materials</li>
+            </ul>
+        </div>
+
+        @if (_upcomingEvents.Any())
+        {
+            <div class="sidebar-card">
+                <h3>Upcoming Events</h3>
+                @foreach (var ev in _upcomingEvents)
+                {
+                    <div class="sidebar-event-item" @onclick='() => Nav.NavigateTo($"/events/{ev.Id}")'>
+                        <div class="sidebar-event-title">@ev.Title</div>
+                        <div class="sidebar-event-date">@ev.Date.ToString("MMM dd, yyyy")</div>
+                    </div>
+                }
+            </div>
+        }
+    </aside>
+</div>
+
+@code {
+    [SupplyParameterFromQuery]
+    public int? EventId { get; set; }
+
+    private RegistrationModel _model = new();
+    private List<EventModel> _availableEvents = new();
+    private List<EventModel> _upcomingEvents = new();
+    private EventModel? _selectedEvent;
+    private bool _isSubmitting = false;
+    private bool _registrationSuccess = false;
+    private bool _agreedToTerms = false;
+    private bool _showTermsError = false;
+    private string _errorMessage = string.Empty;
+    private string _successMessage = string.Empty;
+    private string _selectedEventTitle = string.Empty;
+    private RegistrationModel? _confirmedRegistration;
+
+    protected override void OnInitialized()
+    {
+        _availableEvents = EventSvc.GetAllEvents();
+        _upcomingEvents = _availableEvents.OrderBy(e => e.Date).Take(3).ToList();
+
+        if (EventId.HasValue && EventId.Value > 0)
+        {
+            _model.SelectedEventId = EventId.Value;
+            _selectedEvent = EventSvc.GetEventById(EventId.Value);
+        }
+    }
+
+    private void OnEventSelected()
+    {
+        _selectedEvent = _model.SelectedEventId > 0
+            ? EventSvc.GetEventById(_model.SelectedEventId)
+            : null;
+    }
+
+    private async Task HandleSubmit()
+    {
+        _showTermsError = false;
+        _errorMessage = string.Empty;
+
+        if (!_agreedToTerms)
+        {
+            _showTermsError = true;
+            return;
+        }
+
+        _isSubmitting = true;
+        await Task.Delay(800);
+
+        var (success, message, registration) = RegSvc.Register(_model);
+
+        if (success && registration != null)
+        {
+            EventSvc.IncrementRegistration(registration.EventId);
+            State.SetUser(registration.FullName, registration.Email);
+            State.AddRegisteredEvent(registration.EventId);
+            _selectedEventTitle = _selectedEvent?.Title ?? "Selected Event";
+            _confirmedRegistration = registration;
+            _successMessage = message;
+            _registrationSuccess = true;
+        }
+        else
+        {
+            _errorMessage = message;
+        }
+
+        _isSubmitting = false;
+    }
+
+    private void ResetForm()
+    {
+        _model = new RegistrationModel();
+        _selectedEvent = null;
+        _registrationSuccess = false;
+        _errorMessage = string.Empty;
+        _agreedToTerms = false;
+        _showTermsError = false;
+        _confirmedRegistration = null;
+    }
+
+    private string GetFieldCssClass(Func<string> valueGetter)
+    {
+        var value = valueGetter();
+        return string.IsNullOrEmpty(value) ? string.Empty : "is-valid";
+    }
+}

@@ -1,0 +1,89 @@
+﻿@using EventEase.Services
+@inject StateContainer State
+@inject NavigationManager Nav
+@implements IDisposable
+
+<nav class="navbar navbar-expand-lg @(State.CurrentSession.IsDarkMode ? "navbar-dark navbar-eventease-dark" : "navbar-eventease")">
+    <div class="container-fluid nav-container">
+        <a class="navbar-brand nav-brand" href="/" @onclick:preventDefault @onclick='() => Nav.NavigateTo("/")'>
+            <span class="brand-icon">🎯</span>
+            <span class="brand-text">EventEase</span>
+        </a>
+
+        <button class="navbar-toggler" type="button" @onclick="ToggleMobileMenu" aria-label="Toggle navigation">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+
+        <div class="navbar-collapse @(_mobileMenuOpen ? "show" : "collapse")" id="navbarNav">
+            <ul class="navbar-nav me-auto">
+                <li class="nav-item">
+                    <NavLink class="nav-link" href="/" Match="NavLinkMatch.All">
+                        🏠 Home
+                    </NavLink>
+                </li>
+                <li class="nav-item">
+                    <NavLink class="nav-link" href="/events">
+                        📅 Events
+                    </NavLink>
+                </li>
+                <li class="nav-item">
+                    <NavLink class="nav-link" href="/registration">
+                        ✍️ Register
+                    </NavLink>
+                </li>
+                <li class="nav-item">
+                    <NavLink class="nav-link" href="/attendance">
+                        📋 Attendance
+                    </NavLink>
+                </li>
+            </ul>
+
+            <div class="navbar-right">
+                <button class="btn btn-icon theme-toggle" title="Toggle dark mode" @onclick="ToggleDarkMode">
+                    @(State.CurrentSession.IsDarkMode ? "☀️" : "🌙")
+                </button>
+
+                @if (State.IsLoggedIn)
+                {
+                    <div class="nav-user">
+                        <div class="nav-user-avatar">@State.CurrentSession.Name[0]</div>
+                        <div class="nav-user-info">
+                            <span class="nav-user-name">@State.CurrentSession.Name</span>
+                            <span class="nav-user-events">@State.CurrentSession.RegisteredEventIds.Count events</span>
+                        </div>
+                        <button class="btn btn-sm btn-outline-secondary" @onclick="Logout">Logout</button>
+                    </div>
+                }
+                else
+                {
+                    <button class="btn btn-primary btn-nav-cta" @onclick='() => Nav.NavigateTo("/registration")'>
+                        Get Started
+                    </button>
+                }
+            </div>
+        </div>
+    </div>
+</nav>
+
+@code {
+    private bool _mobileMenuOpen = false;
+
+    protected override void OnInitialized()
+    {
+        State.OnStateChanged += OnStateChanged;
+    }
+
+    private void ToggleMobileMenu() => _mobileMenuOpen = !_mobileMenuOpen;
+
+    private void ToggleDarkMode() => State.ToggleDarkMode();
+
+    private void Logout()
+    {
+        State.Logout();
+        Nav.NavigateTo("/");
+    }
+
+    private void OnStateChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => State.OnStateChanged -= OnStateChanged;
+}

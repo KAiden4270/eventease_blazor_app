@@ -1,0 +1,223 @@
+@page "/events/{Id:int}"
+@rendermode InteractiveServer
+@using EventEase.Models
+@using EventEase.Services
+@using EventEase.Components.Shared
+@inject EventService EventSvc
+@inject RegistrationService RegSvc
+@inject StateContainer State
+@inject NavigationManager Nav
+
+<PageTitle>@(_event?.Title ?? "Event Details") — EventEase</PageTitle>
+
+@if (_isLoading)
+{
+    <LoadingSpinner FullPage="true" Message="Loading event details..." />
+}
+else if (_event == null)
+{
+    <div class="not-found-page">
+        <div class="not-found-icon">🔍</div>
+        <h2>Event Not Found</h2>
+        <p>This event may have been removed or the link is incorrect.</p>
+        <button class="btn btn-primary" @onclick='() => Nav.NavigateTo("/events")'>Back to Events</button>
+    </div>
+}
+else
+{
+    <div class="breadcrumb-nav">
+        <button class="breadcrumb-link" @onclick='() => Nav.NavigateTo("/events")'>← All Events</button>
+        <span class="breadcrumb-sep">/</span>
+        <span class="breadcrumb-current">@_event.Title</span>
+    </div>
+
+    <div class="event-details-layout">
+        <div class="event-details-main">
+            <div class="event-details-hero">
+                <img src="@_event.ImageUrl" alt="@_event.Title" class="event-details-image"
+                     onerror="this.src='https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=800&q=80'" />
+                <div class="event-details-overlay">
+                    <span class="event-details-category">@_event.Category</span>
+                    @if (_event.TicketPrice == 0)
+                    {
+                        <span class="badge bg-success ms-2">Free Event</span>
+                    }
+                </div>
+            </div>
+
+            <div class="event-details-content">
+                <h1 class="event-details-title">@_event.Title</h1>
+                <p class="event-details-organizer">Organized by <strong>@_event.OrganizerName</strong></p>
+
+                <div class="event-details-meta-grid">
+                    <div class="meta-card">
+                        <span class="meta-card__icon">📅</span>
+                        <div>
+                            <div class="meta-card__label">Date & Time</div>
+                            <div class="meta-card__value">@_event.Date.ToString("dddd, MMMM dd, yyyy")</div>
+                            <div class="meta-card__sub">@_event.Date.ToString("h:mm tt")</div>
+                        </div>
+                    </div>
+                    <div class="meta-card">
+                        <span class="meta-card__icon">📍</span>
+                        <div>
+                            <div class="meta-card__label">Location</div>
+                            <div class="meta-card__value">@_event.Location</div>
+                        </div>
+                    </div>
+                    <div class="meta-card">
+                        <span class="meta-card__icon">👥</span>
+                        <div>
+                            <div class="meta-card__label">Capacity</div>
+                            <div class="meta-card__value">@_event.RegisteredCount / @_event.Capacity seats filled</div>
+                            <div class="meta-card__sub @(_event.IsFull ? "text-danger" : "text-success")">
+                                @(_event.IsFull ? "Sold out" : $"{_event.AvailableSpots} spots left")
+                            </div>
+                        </div>
+                    </div>
+                    <div class="meta-card">
+                        <span class="meta-card__icon">💰</span>
+                        <div>
+                            <div class="meta-card__label">Ticket Price</div>
+                            <div class="meta-card__value">
+                                @(_event.TicketPrice == 0 ? "Free" : $"${_event.TicketPrice:F2}")
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="event-details-capacity-bar">
+                    <div class="capacity-bar-track">
+                        <div class="capacity-bar-fill" style="width: @_event.OccupancyPercentage.ToString("F0")%"></div>
+                    </div>
+                    <span class="capacity-bar-label">@_event.OccupancyPercentage.ToString("F0")% filled</span>
+                </div>
+
+                <div class="event-details-description">
+                    <h2>About This Event</h2>
+                    <p>@_event.Description</p>
+                </div>
+
+                @if (_attendanceStats.TotalRegistered > 0)
+                {
+                    <div class="event-details-attendance">
+                        <h2>Attendance Overview</h2>
+                        <div class="attendance-mini-stats">
+                            <div class="attendance-mini-stat">
+                                <span class="stat-number">@_attendanceStats.TotalRegistered</span>
+                                <span class="stat-label">Registered</span>
+                            </div>
+                            <div class="attendance-mini-stat">
+                                <span class="stat-number text-success">@_attendanceStats.CheckedIn</span>
+                                <span class="stat-label">Checked In</span>
+                            </div>
+                            <div class="attendance-mini-stat">
+                                <span class="stat-number text-warning">@_attendanceStats.NotYetArrived</span>
+                                <span class="stat-label">Expected</span>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <aside class="event-details-sidebar">
+            <div class="registration-card">
+                <div class="registration-card__price">
+                    @if (_event.TicketPrice == 0)
+                    {
+                        <span class="price-free">Free</span>
+                    }
+                    else
+                    {
+                        <span class="price-paid">$@_event.TicketPrice.ToString("F2")</span>
+                        <span class="price-per">per person</span>
+                    }
+                </div>
+
+                @if (State.HasRegisteredForEvent(_event.Id))
+                {
+                    <div class="registration-card__registered">
+                        <span class="reg-check">✅</span>
+                        <span>You're registered!</span>
+                    </div>
+                    <button class="btn btn-success w-100" disabled>
+                        Registered
+                    </button>
+                    <button class="btn btn-outline-primary w-100 mt-2" @onclick="ViewAttendance">
+                        View Attendance
+                    </button>
+                }
+                else if (_event.IsFull)
+                {
+                    <div class="registration-card__full">
+                        <span>This event is sold out</span>
+                    </div>
+                    <button class="btn btn-secondary w-100" disabled>Sold Out</button>
+                }
+                else
+                {
+                    <button class="btn btn-primary w-100 btn-register-main" @onclick="GoToRegister">
+                        Register for This Event
+                    </button>
+                    <p class="registration-card__spots">
+                        Only <strong>@_event.AvailableSpots</strong> spots remaining!
+                    </p>
+                }
+
+                <div class="registration-card__share">
+                    <p class="share-label">Share this event</p>
+                    <div class="share-buttons">
+                        <button class="share-btn" title="Copy link" @onclick="CopyLink">🔗 Copy Link</button>
+                    </div>
+                    @if (_linkCopied)
+                    {
+                        <p class="share-copied">Link copied!</p>
+                    }
+                </div>
+            </div>
+
+            <div class="organizer-card">
+                <h3>Organizer</h3>
+                <div class="organizer-info">
+                    <div class="organizer-avatar">@_event.OrganizerName[0]</div>
+                    <div>
+                        <p class="organizer-name">@_event.OrganizerName</p>
+                        <p class="organizer-events">Organizing this event</p>
+                    </div>
+                </div>
+            </div>
+        </aside>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    private EventModel? _event;
+    private AttendanceStats _attendanceStats = new();
+    private bool _isLoading = true;
+    private bool _linkCopied = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Task.Delay(200);
+        _event = EventSvc.GetEventById(Id);
+        if (_event != null)
+            _attendanceStats = RegSvc.GetAttendanceStats(_event.Id);
+        _isLoading = false;
+    }
+
+    private void GoToRegister() => Nav.NavigateTo($"/registration?eventId={Id}");
+
+    private void ViewAttendance() => Nav.NavigateTo($"/attendance?eventId={Id}");
+
+    private async Task CopyLink()
+    {
+        _linkCopied = true;
+        StateHasChanged();
+        await Task.Delay(2000);
+        _linkCopied = false;
+    }
+}

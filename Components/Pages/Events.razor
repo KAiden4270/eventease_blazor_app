@@ -1,0 +1,149 @@
+@page "/events"
+@rendermode InteractiveServer
+@using EventEase.Models
+@using EventEase.Services
+@using EventEase.Components.Shared
+@inject EventService EventSvc
+@inject NavigationManager Nav
+
+<PageTitle>All Events — EventEase</PageTitle>
+
+<div class="page-header">
+    <h1 class="page-title">All Events</h1>
+    <p class="page-subtitle">Browse and register for upcoming events</p>
+</div>
+
+<div class="events-toolbar">
+    <div class="search-box">
+        <span class="search-icon">🔍</span>
+        <input type="text" class="search-input" placeholder="Search events..."
+               @bind="_searchQuery" @bind:event="oninput" />
+        @if (!string.IsNullOrEmpty(_searchQuery))
+        {
+            <button class="search-clear" @onclick="ClearSearch">×</button>
+        }
+    </div>
+
+    <div class="filter-group">
+        <select class="filter-select" @bind="_selectedCategory" @bind:after="ApplyFilters">
+            <option value="">All Categories</option>
+            @foreach (var cat in _categories)
+            {
+                <option value="@cat">@cat</option>
+            }
+        </select>
+
+        <select class="filter-select" @bind="_sortOrder" @bind:after="ApplyFilters">
+            <option value="date-asc">Date: Soonest First</option>
+            <option value="date-desc">Date: Latest First</option>
+            <option value="capacity">Most Spots Left</option>
+            <option value="title">Name A–Z</option>
+        </select>
+    </div>
+</div>
+
+@if (_isLoading)
+{
+    <LoadingSpinner Message="Finding events..." />
+}
+else if (!_filteredEvents.Any())
+{
+    <div class="empty-state">
+        <div class="empty-state__icon">🔎</div>
+        <h3>No events found</h3>
+        <p>Try adjusting your search or filters.</p>
+        <button class="btn btn-primary" @onclick="ResetFilters">Clear Filters</button>
+    </div>
+}
+else
+{
+    <div class="results-info">
+        Showing <strong>@_filteredEvents.Count</strong> of @_allEvents.Count events
+        @if (!string.IsNullOrEmpty(_selectedCategory))
+        {
+            <span> in <strong>@_selectedCategory</strong></span>
+        }
+    </div>
+
+    <div class="events-grid">
+        @foreach (var ev in _filteredEvents)
+        {
+            <EventCard Event="ev" ShowRegisterButton="true"
+                       RegisterClicked="OnRegisterClicked" />
+        }
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery]
+    public string? Category { get; set; }
+
+    private List<EventModel> _allEvents = new();
+    private List<EventModel> _filteredEvents = new();
+    private List<string> _categories = new();
+    private string _searchQueryBacking = string.Empty;
+    private string _searchQuery
+    {
+        get => _searchQueryBacking;
+        set { _searchQueryBacking = value; ApplyFilters(); }
+    }
+    private string _selectedCategory = string.Empty;
+    private string _sortOrder = "date-asc";
+    private bool _isLoading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Task.Delay(200);
+        _allEvents = EventSvc.GetAllEvents();
+        _categories = EventSvc.GetCategories();
+
+        if (!string.IsNullOrEmpty(Category))
+            _selectedCategory = Category;
+
+        ApplyFilters();
+        _isLoading = false;
+    }
+
+    private void ApplyFilters()
+    {
+        var result = _allEvents.AsEnumerable();
+
+        if (!string.IsNullOrWhiteSpace(_searchQuery))
+            result = result.Where(e =>
+                e.Title.Contains(_searchQuery, StringComparison.OrdinalIgnoreCase) ||
+                e.Description.Contains(_searchQuery, StringComparison.OrdinalIgnoreCase) ||
+                e.Location.Contains(_searchQuery, StringComparison.OrdinalIgnoreCase));
+
+        if (!string.IsNullOrEmpty(_selectedCategory))
+            result = result.Where(e => e.Category == _selectedCategory);
+
+        result = _sortOrder switch
+        {
+            "date-desc" => result.OrderByDescending(e => e.Date),
+            "capacity" => result.OrderByDescending(e => e.AvailableSpots),
+            "title" => result.OrderBy(e => e.Title),
+            _ => result.OrderBy(e => e.Date)
+        };
+
+        _filteredEvents = result.ToList();
+    }
+
+    private void ClearSearch()
+    {
+        _searchQuery = string.Empty;
+        ApplyFilters();
+    }
+
+    private void OnRegisterClicked(EventModel ev)
+    {
+        Nav.NavigateTo($"/registration?eventId={ev.Id}");
+    }
+
+    private void ResetFilters()
+    {
+        _searchQuery = string.Empty;
+        _selectedCategory = string.Empty;
+        _sortOrder = "date-asc";
+        ApplyFilters();
+    }
+}

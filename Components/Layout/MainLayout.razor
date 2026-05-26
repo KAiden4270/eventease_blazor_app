@@ -1,0 +1,49 @@
+﻿@using EventEase.Services
+@inherits LayoutComponentBase
+@inject StateContainer State
+@implements IDisposable
+
+<div class="page-wrapper @(State.CurrentSession.IsDarkMode ? "dark-mode" : "")">
+    <NavMenu />
+
+    <main class="main-content">
+        <article class="content-article">
+            @Body
+        </article>
+    </main>
+
+    <footer class="app-footer">
+        <div class="footer-container">
+            <div class="footer-brand">
+                <span class="footer-logo">🎯 EventEase</span>
+                <p class="footer-tagline">Your gateway to amazing events</p>
+            </div>
+            <div class="footer-links">
+                <a href="/" class="footer-link">Home</a>
+                <a href="/events" class="footer-link">Events</a>
+                <a href="/registration" class="footer-link">Register</a>
+                <a href="/attendance" class="footer-link">Attendance</a>
+            </div>
+            <div class="footer-copy">
+                <p>© 2026 EventEase. Built with Blazor &amp; .NET 8</p>
+            </div>
+        </div>
+    </footer>
+</div>
+
+<div id="blazor-error-ui" role="alert">
+    An unhandled error has occurred.
+    <a href="." class="reload">Reload</a>
+    <span class="dismiss">🗙</span>
+</div>
+
+@code {
+    protected override void OnInitialized()
+    {
+        State.OnStateChanged += OnStateChanged;
+    }
+
+    private void OnStateChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => State.OnStateChanged -= OnStateChanged;
+}

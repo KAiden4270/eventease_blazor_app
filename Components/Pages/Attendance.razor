@@ -1,0 +1,285 @@
+@page "/attendance"
+@rendermode InteractiveServer
+@using EventEase.Models
+@using EventEase.Services
+@using EventEase.Components.Shared
+@inject EventService EventSvc
+@inject RegistrationService RegSvc
+@inject StateContainer State
+@inject NavigationManager Nav
+@implements IDisposable
+
+<PageTitle>Attendance Tracker — EventEase</PageTitle>
+
+<div class="page-header">
+    <h1 class="page-title">Attendance Tracker</h1>
+    <p class="page-subtitle">Manage check-ins and monitor event attendance in real time</p>
+</div>
+
+<div class="attendance-layout">
+    <div class="attendance-controls">
+        <div class="event-selector">
+            <label class="form-label">Select Event</label>
+            <select class="form-select" @bind="_selectedEventId" @bind:after="LoadAttendees">
+                <option value="0">— Choose an event —</option>
+                @foreach (var ev in _events)
+                {
+                    <option value="@ev.Id">@ev.Title (@ev.Date.ToString("MMM dd"))</option>
+                }
+            </select>
+        </div>
+
+        @if (_selectedEventId > 0)
+        {
+            <div class="search-box mt-3">
+                <span class="search-icon">🔍</span>
+                <input type="text" class="search-input" placeholder="Search attendees..."
+                       @bind="_attendeeSearch" @bind:event="oninput" />
+            </div>
+        }
+    </div>
+
+    @if (_selectedEventId > 0)
+    {
+        <div class="attendance-stats-bar">
+            <div class="stat-badge stat-badge--total">
+                <span class="stat-badge__number">@_stats.TotalRegistered</span>
+                <span class="stat-badge__label">Registered</span>
+            </div>
+            <div class="stat-badge stat-badge--checkedin">
+                <span class="stat-badge__number">@_stats.CheckedIn</span>
+                <span class="stat-badge__label">Checked In</span>
+            </div>
+            <div class="stat-badge stat-badge--expected">
+                <span class="stat-badge__number">@_stats.NotYetArrived</span>
+                <span class="stat-badge__label">Expected</span>
+            </div>
+            <div class="stat-badge stat-badge--rate">
+                <span class="stat-badge__number">@_stats.CheckInRate.ToString("F0")%</span>
+                <span class="stat-badge__label">Check-in Rate</span>
+            </div>
+        </div>
+
+        <div class="attendance-progress">
+            <div class="attendance-progress__track">
+                <div class="attendance-progress__fill" style="width: @_stats.CheckInRate.ToString("F0")%"></div>
+            </div>
+            <span class="attendance-progress__label">@_stats.CheckedIn of @_stats.TotalRegistered checked in</span>
+        </div>
+
+        @if (_isLoading)
+        {
+            <LoadingSpinner Message="Loading attendees..." />
+        }
+        else if (!_filteredAttendees.Any() && string.IsNullOrEmpty(_attendeeSearch))
+        {
+            <div class="empty-state">
+                <div class="empty-state__icon">👥</div>
+                <h3>No Registrations Yet</h3>
+                <p>Nobody has registered for this event yet.</p>
+                <button class="btn btn-primary" @onclick='() => Nav.NavigateTo("/registration")'>
+                    Register Attendees
+                </button>
+            </div>
+        }
+        else if (!_filteredAttendees.Any())
+        {
+            <div class="empty-state">
+                <div class="empty-state__icon">🔎</div>
+                <h3>No Results</h3>
+                <p>No attendees match your search.</p>
+            </div>
+        }
+        else
+        {
+            <div class="attendance-toolbar">
+                <div class="filter-tabs">
+                    <button class="filter-tab @(_showFilter == "all" ? "active" : "")" @onclick='() => SetFilter("all")'>
+                        All (@_allAttendees.Count)
+                    </button>
+                    <button class="filter-tab @(_showFilter == "checked" ? "active" : "")" @onclick='() => SetFilter("checked")'>
+                        Checked In (@_allAttendees.Count(a => a.CheckedIn))
+                    </button>
+                    <button class="filter-tab @(_showFilter == "pending" ? "active" : "")" @onclick='() => SetFilter("pending")'>
+                        Pending (@_allAttendees.Count(a => !a.CheckedIn))
+                    </button>
+                </div>
+
+                <button class="btn btn-sm btn-outline-success" @onclick="CheckInAll" disabled="@(_stats.NotYetArrived == 0)">
+                    Check In All
+                </button>
+            </div>
+
+            <div class="attendee-list">
+                @foreach (var attendee in _filteredAttendees)
+                {
+                    <div class="attendee-row @(attendee.CheckedIn ? "attendee-row--checked" : "")" @key="attendee.Id">
+                        <div class="attendee-avatar">
+                            @attendee.FullName[0].ToString().ToUpper()
+                        </div>
+                        <div class="attendee-info">
+                            <div class="attendee-name">@attendee.FullName</div>
+                            <div class="attendee-email">@attendee.Email</div>
+                            <div class="attendee-code">@attendee.ConfirmationCode</div>
+                        </div>
+                        <div class="attendee-time">
+                            @if (attendee.CheckedIn && attendee.CheckInTime.HasValue)
+                            {
+                                <span class="check-time">@attendee.CheckInTime.Value.ToString("h:mm tt")</span>
+                            }
+                            else
+                            {
+                                <span class="registered-time">Reg. @attendee.RegisteredAt.ToString("MMM dd")</span>
+                            }
+                        </div>
+                        <div class="attendee-status">
+                            @if (attendee.CheckedIn)
+                            {
+                                <span class="status-badge status-badge--in">✓ Checked In</span>
+                                <button class="btn btn-sm btn-outline-secondary ms-2" @onclick="() => UndoCheckIn(attendee)">
+                                    Undo
+                                </button>
+                            }
+                            else
+                            {
+                                <button class="btn btn-sm btn-primary" @onclick="() => CheckIn(attendee)">
+                                    Check In
+                                </button>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    }
+    else
+    {
+        <div class="attendance-welcome">
+            <div class="attendance-welcome__icon">📋</div>
+            <h3>Select an Event</h3>
+            <p>Choose an event above to view and manage attendee check-ins.</p>
+            <div class="attendance-quick-events">
+                @foreach (var ev in _events.Take(3))
+                {
+                    <button class="quick-event-btn" @onclick="() => SelectEvent(ev.Id)">
+                        <strong>@ev.Title</strong>
+                        <span>@ev.Date.ToString("MMM dd")</span>
+                    </button>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [SupplyParameterFromQuery]
+    public int? EventId { get; set; }
+
+    private List<EventModel> _events = new();
+    private List<Attendee> _allAttendees = new();
+    private List<Attendee> _filteredAttendees = new();
+    private AttendanceStats _stats = new();
+    private int _selectedEventId = 0;
+    private string _attendeeSearchBacking = string.Empty;
+    private string _attendeeSearch
+    {
+        get => _attendeeSearchBacking;
+        set { _attendeeSearchBacking = value; FilterAttendees(); }
+    }
+    private string _showFilter = "all";
+    private bool _isLoading = false;
+
+    protected override void OnInitialized()
+    {
+        _events = EventSvc.GetAllEvents();
+        RegSvc.OnChange += OnRegistrationChanged;
+
+        if (EventId.HasValue && EventId.Value > 0)
+        {
+            _selectedEventId = EventId.Value;
+            LoadAttendees();
+        }
+    }
+
+    private void LoadAttendees()
+    {
+        if (_selectedEventId <= 0) return;
+        _isLoading = true;
+        _allAttendees = RegSvc.GetAttendeesByEvent(_selectedEventId).ToList();
+        _stats = RegSvc.GetAttendanceStats(_selectedEventId);
+        _showFilter = "all";
+        FilterAttendees();
+        _isLoading = false;
+    }
+
+    private void FilterAttendees()
+    {
+        var result = _allAttendees.AsEnumerable();
+
+        if (!string.IsNullOrWhiteSpace(_attendeeSearch))
+            result = result.Where(a =>
+                a.FullName.Contains(_attendeeSearch, StringComparison.OrdinalIgnoreCase) ||
+                a.Email.Contains(_attendeeSearch, StringComparison.OrdinalIgnoreCase) ||
+                a.ConfirmationCode.Contains(_attendeeSearch, StringComparison.OrdinalIgnoreCase));
+
+        result = _showFilter switch
+        {
+            "checked" => result.Where(a => a.CheckedIn),
+            "pending" => result.Where(a => !a.CheckedIn),
+            _ => result
+        };
+
+        _filteredAttendees = result.ToList();
+    }
+
+    private void SetFilter(string filter)
+    {
+        _showFilter = filter;
+        FilterAttendees();
+    }
+
+    private void CheckIn(Attendee attendee)
+    {
+        RegSvc.CheckIn(attendee.Id);
+        RefreshStats();
+    }
+
+    private void UndoCheckIn(Attendee attendee)
+    {
+        RegSvc.UndoCheckIn(attendee.Id);
+        RefreshStats();
+    }
+
+    private void CheckInAll()
+    {
+        foreach (var attendee in _allAttendees.Where(a => !a.CheckedIn))
+            RegSvc.CheckIn(attendee.Id);
+        RefreshStats();
+    }
+
+    private void RefreshStats()
+    {
+        _stats = RegSvc.GetAttendanceStats(_selectedEventId);
+        FilterAttendees();
+    }
+
+    private void SelectEvent(int eventId)
+    {
+        _selectedEventId = eventId;
+        LoadAttendees();
+    }
+
+    private void OnRegistrationChanged()
+    {
+        InvokeAsync(() =>
+        {
+            LoadAttendees();
+            StateHasChanged();
+        });
+    }
+
+    public void Dispose()
+    {
+        RegSvc.OnChange -= OnRegistrationChanged;
+    }
+}

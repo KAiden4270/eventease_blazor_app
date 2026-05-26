@@ -1,0 +1,32 @@
+﻿@page "/Error"
+@using Microsoft.AspNetCore.Diagnostics
+
+<PageTitle>Error — EventEase</PageTitle>
+
+<div class="not-found-page">
+    <div class="not-found-icon">⚠️</div>
+    <h1 class="not-found-title">Something went wrong</h1>
+    <p class="not-found-message">
+        An unexpected error has occurred. Our team has been notified.
+    </p>
+
+    @if (ShowRequestId)
+    {
+        <div style="font-family: monospace; background: var(--bg-sidebar); padding: .5rem 1rem; border-radius: 8px; margin-bottom: 1.5rem; font-size: .85rem; color: var(--text-muted);">
+            Request ID: <strong>@RequestId</strong>
+        </div>
+    }
+
+    <a href="/" class="btn btn-primary">Return Home</a>
+</div>
+
+@code {
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    private string? RequestId { get; set; }
+    private bool ShowRequestId => !string.IsNullOrEmpty(RequestId);
+
+    protected override void OnInitialized() =>
+        RequestId = HttpContext?.TraceIdentifier;
+}

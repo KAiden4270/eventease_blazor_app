@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>EventEase</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Remove="eventease_blazor_app\**" />
+    <Content Remove="eventease_blazor_app\**" />
+    <EmbeddedResource Remove="eventease_blazor_app\**" />
+    <None Remove="eventease_blazor_app\**" />
+  </ItemGroup>
+
+</Project>

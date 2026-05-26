@@ -1,0 +1,71 @@
+@if (_toasts.Any())
+{
+    <div class="toast-container">
+        @foreach (var toast in _toasts)
+        {
+            <div class="toast-item toast-@toast.Type toast-@(toast.IsVisible ? "visible" : "hidden")" @key="toast.Id">
+                <span class="toast-icon">@GetIcon(toast.Type)</span>
+                <span class="toast-message">@toast.Message</span>
+                <button class="toast-close" @onclick="() => Dismiss(toast.Id)">×</button>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private readonly List<ToastItem> _toasts = new();
+
+    public async Task ShowSuccess(string message, int durationMs = 4000)
+        => await AddToast("success", message, durationMs);
+
+    public async Task ShowError(string message, int durationMs = 5000)
+        => await AddToast("error", message, durationMs);
+
+    public async Task ShowInfo(string message, int durationMs = 4000)
+        => await AddToast("info", message, durationMs);
+
+    public async Task ShowWarning(string message, int durationMs = 4000)
+        => await AddToast("warning", message, durationMs);
+
+    private async Task AddToast(string type, string message, int durationMs)
+    {
+        var toast = new ToastItem { Id = Guid.NewGuid(), Type = type, Message = message };
+        _toasts.Add(toast);
+        StateHasChanged();
+
+        await Task.Delay(100);
+        toast.IsVisible = true;
+        StateHasChanged();
+
+        await Task.Delay(durationMs);
+        await Dismiss(toast.Id);
+    }
+
+    private async Task Dismiss(Guid id)
+    {
+        var toast = _toasts.FirstOrDefault(t => t.Id == id);
+        if (toast == null) return;
+
+        toast.IsVisible = false;
+        StateHasChanged();
+        await Task.Delay(300);
+        _toasts.Remove(toast);
+        StateHasChanged();
+    }
+
+    private static string GetIcon(string type) => type switch
+    {
+        "success" => "✅",
+        "error" => "❌",
+        "warning" => "⚠️",
+        _ => "ℹ️"
+    };
+
+    private class ToastItem
+    {
+        public Guid Id { get; set; }
+        public string Type { get; set; } = "info";
+        public string Message { get; set; } = string.Empty;
+        public bool IsVisible { get; set; } = false;
+    }
+}

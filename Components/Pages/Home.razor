@@ -1,0 +1,142 @@
+﻿@page "/"
+@rendermode InteractiveServer
+@using EventEase.Models
+@using EventEase.Services
+@using EventEase.Components.Shared
+@inject EventService EventSvc
+@inject StateContainer State
+@inject NavigationManager Nav
+
+<PageTitle>EventEase — Discover Amazing Events</PageTitle>
+
+<div class="hero-section">
+    <div class="hero-content">
+        <h1 class="hero-title">
+            Discover &amp; Join<br />
+            <span class="hero-accent">Amazing Events</span>
+        </h1>
+        <p class="hero-subtitle">
+            Find tech conferences, workshops, hackathons, and more. Register in seconds and connect with your community.
+        </p>
+        <div class="hero-actions">
+            <button class="btn btn-hero-primary" @onclick='() => Nav.NavigateTo("/events")'>
+                Explore Events
+            </button>
+            <button class="btn btn-hero-secondary" @onclick='() => Nav.NavigateTo("/registration")'>
+                Register Now
+            </button>
+        </div>
+        <div class="hero-stats">
+            <div class="hero-stat">
+                <span class="hero-stat__number">@_allEvents.Count</span>
+                <span class="hero-stat__label">Live Events</span>
+            </div>
+            <div class="hero-stat">
+                <span class="hero-stat__number">@_totalRegistrations</span>
+                <span class="hero-stat__label">Registrations</span>
+            </div>
+            <div class="hero-stat">
+                <span class="hero-stat__number">@_categories.Count</span>
+                <span class="hero-stat__label">Categories</span>
+            </div>
+        </div>
+    </div>
+    <div class="hero-visual">
+        <div class="hero-card-preview">
+            <div class="floating-card floating-card--1">🎯 Tech Summit 2026</div>
+            <div class="floating-card floating-card--2">🚀 500 attendees</div>
+            <div class="floating-card floating-card--3">📅 Coming Soon</div>
+        </div>
+    </div>
+</div>
+
+<section class="section-featured">
+    <div class="section-header">
+        <h2 class="section-title">Featured Events</h2>
+        <p class="section-subtitle">Handpicked events happening soon</p>
+    </div>
+
+    @if (_isLoading)
+    {
+        <LoadingSpinner Message="Loading events..." />
+    }
+    else
+    {
+        <div class="events-grid">
+            @foreach (var ev in _featuredEvents)
+            {
+                <EventCard Event="ev" ShowRegisterButton="true"
+                           RegisterClicked="HandleRegisterClicked"
+                           IsHighlighted="@(_allEvents.First().Id == ev.Id)" />
+            }
+        </div>
+        <div class="section-cta">
+            <button class="btn btn-outline-primary" @onclick='() => Nav.NavigateTo("/events")'>
+                View All Events →
+            </button>
+        </div>
+    }
+</section>
+
+<section class="section-categories">
+    <div class="section-header">
+        <h2 class="section-title">Browse by Category</h2>
+    </div>
+    <div class="categories-grid">
+        @foreach (var cat in _categories)
+        {
+            <button class="category-pill" @onclick="() => BrowseCategory(cat)">
+                <span class="category-icon">@GetCategoryIcon(cat)</span>
+                <span>@cat</span>
+            </button>
+        }
+    </div>
+</section>
+
+<section class="section-cta-banner">
+    <div class="cta-banner">
+        <h2>Ready to join the community?</h2>
+        <p>Create your profile and never miss an event that matters to you.</p>
+        <button class="btn btn-cta" @onclick='() => Nav.NavigateTo("/registration")'>
+            Get Started — It's Free
+        </button>
+    </div>
+</section>
+
+@code {
+    private List<EventModel> _allEvents = new();
+    private List<EventModel> _featuredEvents = new();
+    private List<string> _categories = new();
+    private int _totalRegistrations;
+    private bool _isLoading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Task.Delay(300);
+        _allEvents = EventSvc.GetAllEvents();
+        _featuredEvents = _allEvents.Take(3).ToList();
+        _categories = EventSvc.GetCategories();
+        _totalRegistrations = _allEvents.Sum(e => e.RegisteredCount);
+        _isLoading = false;
+    }
+
+    private void HandleRegisterClicked(EventModel ev)
+    {
+        Nav.NavigateTo($"/registration?eventId={ev.Id}");
+    }
+
+    private void BrowseCategory(string category)
+    {
+        Nav.NavigateTo($"/events?category={Uri.EscapeDataString(category)}");
+    }
+
+    private static string GetCategoryIcon(string category) => category switch
+    {
+        "Technology" => "💻",
+        "Workshop" => "🛠️",
+        "Design" => "🎨",
+        "Business" => "💼",
+        "Hackathon" => "⚡",
+        _ => "🎯"
+    };
+}
